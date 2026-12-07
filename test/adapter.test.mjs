@@ -110,7 +110,7 @@ test('preview never starts a background request; auto initializes once on fourth
 test('no connection is distinct from no eligible messages and submits no request',async()=>{
  const f=fixture();f.chat.splice(2);f.c.onlineStatus='no_connection';
  await assert.rejects(f.m.onAction('review',{kind:'scene'}),/尚未连接模型/);
- assert.equal(f.calls(),0);assert.match(f.m.getView().diagnostics.requestInfo.state,/失败/);
+ assert.equal(f.calls(),0);assert.match(f.m.getView().diagnostics.requestInfo.state,/未发请求/);
 });
 
 test('automatic failure pauses additional billed calls; manual retry resumes and remains a draft',async()=>{
@@ -128,4 +128,49 @@ test('existing v0.1.0 metadata keeps off mode and revision after upgrade',async(
  instance.changed();instance.completed();await new Promise(r=>setImmediate(r));
  assert.equal(instance.getView().mode,'off');assert.equal(instance.getView().keep,18);
  assert.equal(f.c.chatMetadata[KEY].rev,1);assert.equal(f.calls(),0);
+});
+
+function eightFloors(f,size){
+ f.chat.splice(8);
+ for(let i=0;i<f.chat.length;i++)f.chat[i].mes='【楼层 '+(i+1)+'】'+('调查遗迹的角色发现一条新线索。').repeat(size);
+ f.c.chatCompletionSettings={openai_max_context:32768};
+ f.c.mainApi='openai';
+ f.c.maxContext=2048; // inactive Text Completion setting from SillyTavern
+}
+test('eight Chinese floors fit the active Chat Completion budget, not the inactive Text Completion slider',async()=>{
+ const f=fixture();eightFloors(f,30);
+ f.c.generateRaw=async arg=>{assert(arg.prompt.includes('【楼层 8】'));assert.equal(arg.responseLength,1600);return {title:'八楼',summary:'八条一起整理'};};
+ assert.equal(f.m.getView().lore.length,0);
+ await f.m.onAction('review',{kind:'scene'});
+ assert.equal(f.m.getView().pending.source,'第 1–8 条');
+ assert.equal(f.m.getView().diagnostics.requestInfo.calls,1);
+});
+test('low Chat Completion budget fits whole floors exactly once and only applies coverage actually sent',async()=>{
+ const f=fixture();eightFloors(f,30);f.c.maxContext=32768;f.c.chatCompletionSettings.openai_max_context=2048;
+ let calls=0;
+ f.c.generateRaw=async arg=>{
+  calls++;assert.equal(arg.responseLength,512);assert(arg.prompt.includes(f.chat[0].mes));assert(!arg.prompt.includes('【楼层 8】'));
+  return {title:'部分',summary:'按完整楼层整理'};
+ };
+ await assert.rejects(f.m.onAction('review',{kind:'scene',from:1,to:8}),/预算 1408 token.*未发请求.*可先选/);
+ assert.equal(calls,0);
+ await f.m.onAction('review',{kind:'scene'});
+ assert.equal(calls,1);
+ assert.match(f.m.getView().diagnostics.requestInfo.detail,/已按完整楼层缩小/);
+ const fit=f.m.getView().pending.source;
+ const end=Number(fit.match(/–(\d+)/)[1]);
+ await f.m.onAction('apply');
+ assert.equal(f.m.getView().diagnostics.ready.from,end+1);
+ assert.equal(f.chat.length,8);
+});
+test('overlong single floor in manual or automatic scene requests is never silently truncated or submitted',async()=>{
+ const f=fixture();eightFloors(f,30);f.chat[0].mes='超长'.repeat(4500);f.c.chatCompletionSettings.openai_max_context=4096;
+ f.c.generateRaw=async()=>assert.fail('a request must not be sent');
+ await assert.rejects(f.m.onAction('review',{kind:'scene'}),/未发请求.*单条正文也放不下/);
+ assert.equal(f.m.getView().diagnostics.requestInfo.calls,0);
+ await f.m.onAction('settings',{mode:'auto'});
+ f.m.completed();await new Promise(r=>setImmediate(r));
+ assert.equal(f.m.getView().diagnostics.autoPaused,true);
+ assert.equal(f.m.getView().diagnostics.requestInfo.calls,0);
+ assert.equal(f.m.getView().chapters.length,0);
 });

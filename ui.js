@@ -112,11 +112,11 @@ export function mountUI({getView,onAction}){
         const stateByMode={manual:'仅手动整理：续写时会使用已有记忆，不额外请求整理模型。',auto:d.autoPaused?'上次自动整理失败，已暂停，不会反复请求。可手动重试。':d.autoReady?'已达到自动整理条件。下一次生成结束后会检查并整理。':'自动整理：首批至少 4 条正文；以后等旧内容攒够一批。',preview:'仅预览：不会自动调用整理模型，也不会注入或隐藏。',off:'插件已停用。'};
         const group=box('主动整理',stateByMode[view.mode]);
         group.append(para('正文 '+digits(d.storyCount??0)+' 条 · 小结 '+digits(d.scenes??0)+' 篇 · 设定 '+digits(d.known??0)+' 条'));
-        if(last)group.append(para([last.range,last.state,'本次打开聊天已发起 '+digits(last.calls)+' 次整理'].filter(Boolean).join(' · ')));
+        if(last)group.append(para([last.range,last.state,last.detail,'本次打开聊天已发起 '+digits(last.calls)+' 次整理'].filter(Boolean).join(' · ')));
         if(!d.storyCount)group.append(para('写下一条故事消息就可以试。手动整理不要求超过 10 条。'));
         const disabled=waiting||view.busy||view.mode==='off'||Boolean(view.pending);
         if(!full){
-            put(group,ready?para('下一批：第 '+ready.from+'–'+ready.to+' 条。近期原文不会被隐藏。'):null,
+            put(group,ready?para('候选范围：第 '+ready.from+'–'+ready.to+' 条。过长会按完整楼层缩小本批，近期原文不会被隐藏。'):null,
              put(node('div','lfm-line'),
                  action('整理下一批 · 1 次请求','review',{kind:'scene'},'lfm-primary',disabled||!ready,'review-quick'),
                  button('自选楼层','',()=>pickTab('chapters',true),!d.storyCount,'review-range')));
