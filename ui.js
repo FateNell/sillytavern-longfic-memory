@@ -1,5 +1,5 @@
 // SillyTavern Longfic Memory UI. No HTML from model output or chat data.
-const defaults = {mode:'preview',keep:10,summaryBudget:2000,loreBudget:2000,totalBudget:4000};
+const defaults = {mode:'manual',keep:10,summaryBudget:2000,loreBudget:2000,totalBudget:4000};
 const tabs = [['current','本轮上下文'],['chapters','篇章'],['lore','世界书'],['floors','楼层']];
 const lights = {blue:'蓝灯 · 常驻',green:'绿灯 · 关键词',off:'停用'};
 const list = x=>Array.isArray(x)?x:[];
@@ -78,7 +78,7 @@ export function mountUI({getView,onAction}){
         const count=node('strong','lfm-meter-count',(usage.estimated?'约 ':'')+digits(usage.total??0)+' / '+digits(settings.totalBudget)+' token');
         const progress=node('progress');progress.setAttribute('aria-label','本轮预计使用的记忆 token');progress.max=Math.max(1,Number(settings.totalBudget)||4000);progress.value=Math.max(0,Number(usage.total)||0);
         put(meter,count,progress,para('摘要 '+digits(usage.summary??0)+' · 世界书和召回 '+digits(usage.lore??0)));
-        const rows=box(view.mode==='auto'?'本轮拟用记忆':'拟用记忆 · 预览',view.mode==='auto'?'发送时会随本轮容量和最新原文重新核对。':'预览不代表这些内容已发给模型。');
+        const rows=box(['auto','manual'].includes(view.mode)?'本轮拟用记忆':'拟用记忆 · 不注入',['auto','manual'].includes(view.mode)?'发送时会随本轮容量和最新原文重新核对。':'预览不代表这些内容已发给模型。');
         const items=list(view.current);
         if(!items.length)rows.append(para('这轮没有选入插件记忆。'));
         for(const x of items){
@@ -87,19 +87,19 @@ export function mountUI({getView,onAction}){
             rows.append(item);
         }
         const config=details('自动模式和预算');config.dataset.keepOpen='settings';
-        const mode=select([['off','停用插件'],['preview','仅预览'],['auto','自动应用']],settings.mode);
+        const mode=select([['manual','仅手动整理 · 正常使用记忆'],['auto','自动整理 · 达阈值额外请求'],['preview','仅预览 · 不注入'],['off','停用插件']],settings.mode);
         const keep=input('number',settings.keep,{min:10,max:200}),summary=input('number',settings.summaryBudget,{min:0,max:40000}),
           lore=input('number',settings.loreBudget,{min:0,max:40000}),total=input('number',settings.totalBudget,{min:0,max:40000});
         for(const item of [keep,summary,lore,total])item.required=true;
         const settingForm=form([field('整理模式',mode),put(node('div','lfm-grid'),field('保留最近楼层',keep),field('记忆总上限（token）',total),field('摘要上限（token）',summary),field('世界书及召回上限',lore))],
           ()=>act('settings',{mode:mode.value,keep:Number(keep.value),summaryBudget:Number(summary.value),loreBudget:Number(lore.value),totalBudget:Number(total.value)}),'应用设置');
-        put(config,para('默认先预览。楼层不会被删除，手动固定的原文优先保留。'),settingForm);
-        put(result,renderedPending(),meter,rows,config,put(node('div','lfm-line'),action('撤销上一次记忆更新','undo',{},'',view.canUndo===false,'undo'),action('导出记忆备份','export-memory',{},'',false,'export-memory')));
+        put(config,para('默认仅手动整理；正常续写不会额外请求整理模型。最近原文可整理，但不自动隐藏。'),settingForm);
+        put(result,renderedPending(),renderedReview(false),meter,rows,config,put(node('div','lfm-line'),action('撤销上一次记忆更新','undo',{},'',view.canUndo===false,'undo'),action('导出记忆备份','export-memory',{},'',false,'export-memory')));
         return result;
     }
     function renderedPending(){
         if(!view.pending)return null;
-        const panel=box(view.pending.title||'待确认的记忆更新','预览期间不会修改聊天或写入世界书。');
+        const panel=box(view.pending.title||'待确认的记忆更新',(view.pending.source?view.pending.source+' · ':'')+'确认前不会写入任何新记忆。');
         panel.classList.add('lfm-review');
         for(const x of list(view.pending.items)){
             put(panel,put(node('div','lfm-review-row'),node('strong','',x.title),x.content?para(x.content,false):null));
@@ -107,15 +107,35 @@ export function mountUI({getView,onAction}){
         put(panel,put(node('div','lfm-line'),action('应用这次更新','apply',{},'lfm-primary',false,'apply'),action('不应用','dismiss',{},'',false,'dismiss')));
         return panel;
     }
+    function renderedReview(full){
+        const d=view.diagnostics||{}, ready=d.ready, last=d.requestInfo;
+        const stateByMode={manual:'仅手动整理：续写时会使用已有记忆，不额外请求整理模型。',auto:d.autoPaused?'上次自动整理失败，已暂停，不会反复请求。可手动重试。':d.autoReady?'已达到自动整理条件。下一次生成结束后会检查并整理。':'自动整理：首批至少 4 条正文；以后等旧内容攒够一批。',preview:'仅预览：不会自动调用整理模型，也不会注入或隐藏。',off:'插件已停用。'};
+        const group=box('主动整理',stateByMode[view.mode]);
+        group.append(para('正文 '+digits(d.storyCount??0)+' 条 · 小结 '+digits(d.scenes??0)+' 篇 · 设定 '+digits(d.known??0)+' 条'));
+        if(last)group.append(para([last.range,last.state,'本次打开聊天已发起 '+digits(last.calls)+' 次整理'].filter(Boolean).join(' · ')));
+        if(!d.storyCount)group.append(para('写下一条故事消息就可以试。手动整理不要求超过 10 条。'));
+        const disabled=waiting||view.busy||view.mode==='off'||Boolean(view.pending);
+        if(!full){
+            put(group,ready?para('下一批：第 '+ready.from+'–'+ready.to+' 条。近期原文不会被隐藏。'):null,
+             put(node('div','lfm-line'),
+                 action('整理下一批 · 1 次请求','review',{kind:'scene'},'lfm-primary',disabled||!ready,'review-quick'),
+                 button('自选楼层','',()=>pickTab('chapters',true),!d.storyCount,'review-range')));
+            return group;
+        }
+        const track=input('text','',{placeholder:'标题（可选）'});track.maxLength=80;
+        const from=input('number',ready?.from??'',{min:1,max:d.totalFloors||1,step:1,placeholder:'从 1 开始'});
+        const to=input('number',ready?.to??'',{min:1,max:d.totalFloors||1,step:1,placeholder:'最后一条'});
+        from.required=to.required=true;
+        const run=form([field('场景或篇名',track),put(node('div','lfm-grid'),field('起始楼层',from),field('结束楼层',to))],
+            ()=>act('review',{kind:'scene',from:Number(from.value),to:Number(to.value),title:track.value.trim()}),'整理所选楼层 · 1 次请求');
+        run.querySelector('button').disabled=disabled||!d.storyCount;
+        put(group,para('提交后先给草稿。此处可选近期消息；隐藏规则独立。长旧档每次最多选 36 条正文，可分批补齐。'),
+            run,button('结束本篇 · 生成大结','',()=>act('review',{kind:'arc',title:track.value.trim()}),disabled||!d.scenes,'review-arc'));
+        return group;
+    }
     function renderedChapters(){
         const result=node('div','lfm-stack');
-        const tools=box('整理剧情','小结记录场景，大结保留因果和未收伏笔。归档内容不再重复注入，仍可回查。');
-        const track=input('text','',{placeholder:'篇名（可选）'});track.maxLength=80;
-        const barred=waiting||view.busy||view.mode==='off'||Boolean(view.pending);
-        put(tools,field('篇名或场景名',track),put(node('div','lfm-line'),
-            button('整理场景小结','lfm-primary',()=>act('review',{kind:'scene',title:track.value.trim()}),barred,'review-scene'),
-            button('结束本篇 · 生成大结','',()=>act('review',{kind:'arc',title:track.value.trim()}),barred,'review-arc')));
-        put(result,renderedPending(),tools);
+        put(result,renderedPending(),renderedReview(true));
         const xs=list(view.chapters);
         if(!xs.length)result.append(para('还没有剧情摘要。'));
         for(const x of xs.slice(0,limit)){
@@ -184,7 +204,7 @@ export function mountUI({getView,onAction}){
     }
     function renderedFloors(){
         const result=node('div','lfm-stack');
-        result.append(box('原文楼层',(view.mode==='auto'?'':'下方为拟定规则，预览不会实际隐藏。')+'隐藏只影响发给模型的上下文，原文不删。这里按最新到最早显示。'));
+        result.append(box('原文楼层',(['auto','manual'].includes(view.mode)?'':'下方为拟定规则，当前模式不会实际隐藏。')+'隐藏只影响发给模型的上下文，原文不删。这里按最新到最早显示。'));
         const floors=list(view.floors);
         if(!floors.length)result.append(para('没有可显示的聊天楼层。'));
         const checks=new Map(),bars=node('div','lfm-line'),pick=()=>[...checks].filter(([,o])=>o.checked).map(([id])=>id);

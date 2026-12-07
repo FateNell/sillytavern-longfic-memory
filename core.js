@@ -22,7 +22,7 @@ export function refsFor(chat){
   const text=String(m?.mes??m?.text??''),role=m?.is_user?'user':'assistant';
   const who=String(m?.name??''), stamp=digest(JSON.stringify([m?.send_date??null,m?.swipe_id??null,role,who,text]));
   h=hashText(stamp,...h);
-  return {index,key:index+':'+hex(h),stamp,role,text,name:who};
+  return {index,key:index+':'+hex(h),stamp,role,text,name:who,story:!m?.is_system&&!Array.isArray(m?.extra?.tool_invocations)};
  });
 }
 export function makeSource(refs,start,end){
@@ -57,28 +57,29 @@ function covered(reconciled,length){
  let running=0;
  return Array.from({length},(_,i)=>(running+=dif[i])>0);
 }
-export function chooseBatch(state,refs,{keep=10,minMessages=12,minTokens=3000,maxMessages=36,maxTokens=7200,countTokens=tokenEstimate,force=false}={}){
+export function chooseBatch(state,refs,{keep=10,minMessages=12,minTokens=3000,maxMessages=36,maxTokens=7200,countTokens=tokenEstimate,force=false,eligible=null}={}){
  const limit=Math.max(0,refs.length-nint(keep,10));
  const cov=covered(reconcile(state,refs),refs.length);
- let start=-1,end=-1,volume=0;
+ let start=-1,end=-1,volume=0,n=0;
  for(let i=0;i<limit;i++){
+  if(eligible&&!eligible.has(i))continue;
   if(cov[i]){
-   if(start>=0&&(force||end-start+1>=minMessages||volume>=minTokens))break;
-   start=end=-1;volume=0;continue;
+   if(start>=0&&(force||n>=minMessages||volume>=minTokens))break;
+   start=end=-1;volume=0;n=0;continue;
   }
   if(start<0)start=i;
   const cost=countTokens(refs[i].text);
-  if(end>=start&&(i-start>=maxMessages||volume+cost>maxTokens)&&(force||i-start>=minMessages||volume>=minTokens))break;
-  end=i;volume+=cost;
-  if(volume>=maxTokens||i-start+1>=maxMessages)break;
+  if(end>=start&&(n>=maxMessages||volume+cost>maxTokens)&&(force||n>=minMessages||volume>=minTokens))break;
+  end=i;n++;volume+=cost;
+  if(volume>=maxTokens||n>=maxMessages)break;
  }
- if(start<0||end<start||(!force&&end-start+1<minMessages&&volume<minTokens))return null;
+ if(start<0||end<start||(!force&&n<minMessages&&volume<minTokens))return null;
  return makeSource(refs,start,end);
 }
 export function buildTask(chat,source,{kind='scene',sceneNotes=[]}={}){
  const refs=refsFor(chat);
  if(!validSource(source,refs))throw new Error('原文范围已变化。');
- const lines=refs.slice(source.start,source.end+1).map(r=>({floor:r.index,who:r.name||r.role,text:r.text}));
+ const lines=refs.slice(source.start,source.end+1).filter(r=>!chat[r.index]?.is_system&&!Array.isArray(chat[r.index]?.extra?.tool_invocations)&&r.text.trim()).map(r=>({floor:r.index+1,who:r.name||r.role,text:r.text}));
  let sourceData={transcript:lines};
  if(kind==='arc'&&sceneNotes.length){
   const sorted=[...sceneNotes].sort((a,b)=>a.source.start-b.source.start||a.source.end-b.source.end);
@@ -106,7 +107,7 @@ export function buildTask(chat,source,{kind='scene',sceneNotes=[]}={}){
 export function parseCandidate(raw){
  let result=raw;
  if(typeof raw==='string'){
-  const text=raw.trim().replace(/^\`\`\`(?:json)?\s*/i,'').replace(/\s*\`\`\`$/,'');
+  const text=raw.trim().replace(/^(?:<(?:think|reasoning)>[\s\S]*?<\/(?:think|reasoning)>\s*)+/i,'').replace(/^\`\`\`(?:json)?\s*/i,'').replace(/\s*\`\`\`$/,'');
   try{result=JSON.parse(text);}catch{throw new Error('模型没有返回有效的 JSON。');}
  }
  if(!result||typeof result!=='object'||Array.isArray(result)||!clean(result.title,100)||!clean(result.summary,6000))throw new Error('整理结果必须有标题和总结。');
@@ -164,7 +165,7 @@ export function applyCandidate(state,model,source,{kind='scene',refs=null}={}){
   const id=(kind==='arc'?'a-':'s-')+(++s.sequence);
   s[k].push({id,kind,title:candidate.title,summary:candidate.summary,keywords:candidate.keywords,threads:candidate.threads,source});
   for(const f of kind==='arc'?[]:candidate.facts){
-   const passage=f.evidence&&refs?.slice(source.start,source.end+1).find(r=>r.text.includes(f.evidence));
+   const passage=f.evidence&&refs?.slice(source.start,source.end+1).find(r=>r.story!==false&&r.text.includes(f.evidence));
    const anchored=!!passage&&f.evidence.length>=4;
    const history=ordered((locateFact(s,f)?.versions??[]).filter(v=>!refs||validSource(v.source,refs)));
    const latest=history.at(-1),prev=history.filter(v=>v.source.end<=source.end).at(-1);

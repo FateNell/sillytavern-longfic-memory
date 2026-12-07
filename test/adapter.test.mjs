@@ -17,7 +17,7 @@ const dispatch=(m,chat,cap=32000,type='normal')=>{
 };
 test('preview stages model output and saves verified lore without injecting or changing history',async()=>{
  const f=fixture(),{m,c,chat}=f, base=structuredClone(chat);
- assert.equal(m.getView().mode,'off');await m.onAction('settings',{mode:'preview',keep:3});assert.equal(m.getView().keep,10);
+ assert.equal(m.getView().mode,'manual');await m.onAction('settings',{mode:'preview',keep:3});assert.equal(m.getView().keep,10);
  await m.onAction('review',{kind:'scene'});assert.equal(f.calls(),1);
  assert.equal(m.getView().pending.title,'王国篇');assert.equal(m.getView().chapters.length,0);
  await m.onAction('apply');assert.equal(m.getView().chapters.length,1);assert.equal(m.getView().disputed.length,1);assert.equal(m.getView().lore[0].content,'17 岁');
@@ -27,7 +27,7 @@ test('preview stages model output and saves verified lore without injecting or c
 });
 test('auto excludes covered copies only, preserves last ten and original chat, handles pin, quiet and low context',async()=>{
  const f=fixture(),{m,c,chat}=f,base=structuredClone(chat);
- await m.onAction('settings',{mode:'auto'});await m.onAction('review',{kind:'scene'});assert.equal(m.getView().pending,null);
+ await m.onAction('settings',{mode:'auto'});await m.onAction('review',{kind:'scene'});assert(m.getView().pending);await m.onAction('apply');
  const range=(await dispatch(m,chat)).map(x=>x.index);
  assert(range.length<25);assert.deepEqual(range.slice(-10),[15,16,17,18,19,20,21,22,23,24]);
  assert(f.prompt().includes('林澈在 A 王国'));assert.deepEqual(chat,base);
@@ -63,4 +63,69 @@ test('native conversion keeps blue, green and disabled distinct',()=>{
  assert.equal(r.entries[0].constant,true);assert.equal(r.entries[1].constant,false);
  assert.equal(r.entries[1].disable,false);assert.equal(r.entries[2].disable,true);
  assert.deepEqual(r.entries[1].key,['A 王国','西境']);
+});
+
+test('new story with two messages can be manually summarized without hiding any original',async()=>{
+ const f=fixture(),{m,c,chat}=f;chat.splice(2);
+ const original=structuredClone(chat);
+ assert.deepEqual(m.getView().diagnostics.ready,{from:1,to:2});
+ await m.onAction('review',{kind:'scene'});assert.equal(f.calls(),1);assert.equal(m.getView().pending.source,'第 1–2 条');
+ assert.equal(m.getView().lore.length,0);
+ await m.onAction('apply');
+ assert(m.getView().lore.some(x=>x.content==='17 岁'));
+ assert.equal((await dispatch(m,chat)).length,2);assert(f.prompt().includes('林澈在 A 王国'));
+ m.completed();
+ assert.equal(f.calls(),1);
+ assert.deepEqual(chat,original);
+ assert.equal(c.chatMetadata[KEY].state.scenes.length,1);
+});
+test('manual old-chat floor range and no secret/system/tool text sent', async()=>{
+ const f=fixture(),{m,c,chat}=f;
+ chat[1]={...chat[1],is_system:true,mes:'DO NOT TRANSMIT SYSTEM'};
+ chat[2]={...chat[2],extra:{tool_invocations:[]},mes:'DO NOT TRANSMIT TOOL'};
+ let calls=0;
+ c.generateRaw=async ({prompt})=>{
+  calls++;
+  assert(prompt.includes('林澈如今已满'));assert(prompt.includes('十年树木 · 3'));
+  assert(!prompt.includes('DO NOT TRANSMIT'));assert(!prompt.includes('十年树木 · 4'));
+  return {title:'指定范围',summary:'只用所选剧情'};
+ };
+ await assert.rejects(m.onAction('review',{kind:'scene',from:2,to:3}),/没有可整理/);
+ await assert.rejects(m.onAction('review',{kind:'scene',from:16,to:32}),/有效/);
+ await m.onAction('review',{kind:'scene',from:1,to:4});
+ assert.equal(calls,1);assert.equal(m.getView().pending.source,'第 1–4 条');
+ assert.deepEqual(m.getView().diagnostics.ready,{from:1,to:25});
+ await m.onAction('apply');assert.deepEqual(m.getView().diagnostics.ready,{from:5,to:25});
+});
+test('preview never starts a background request; auto initializes once on fourth story message',async()=>{
+ const f=fixture(),{m,chat}=f;chat.splice(3);
+ await m.onAction('settings',{mode:'preview'});m.completed();assert.equal(f.calls(),0);
+ await m.onAction('settings',{mode:'auto'});chat.push(row('新故事回复',3));m.stopped();m.completed();assert.equal(f.calls(),0);
+ chat[3].mes='有效新回复';
+ m.completed();m.completed();
+ await new Promise(r=>setImmediate(r));
+ assert.equal(f.calls(),1);assert.equal(m.getView().chapters.length,1);
+ assert.equal(m.getView().pending,null);
+});
+test('no connection is distinct from no eligible messages and submits no request',async()=>{
+ const f=fixture();f.chat.splice(2);f.c.onlineStatus='no_connection';
+ await assert.rejects(f.m.onAction('review',{kind:'scene'}),/尚未连接模型/);
+ assert.equal(f.calls(),0);assert.match(f.m.getView().diagnostics.requestInfo.state,/失败/);
+});
+
+test('automatic failure pauses additional billed calls; manual retry resumes and remains a draft',async()=>{
+ const f=fixture();f.chat.splice(4);f.setReply('not JSON');await f.m.onAction('settings',{mode:'auto'});
+ f.m.completed();await new Promise(r=>setImmediate(r));assert.equal(f.calls(),1);
+ f.chat.push(row('later',4));f.m.completed();await new Promise(r=>setImmediate(r));assert.equal(f.calls(),1);
+ assert.equal(f.m.getView().diagnostics.autoPaused,true);
+ f.setReply(JSON.stringify({title:'可用',summary:'恢复整理'}));await f.m.onAction('review',{kind:'scene'});
+ assert.equal(f.calls(),2);assert.equal(f.m.getView().diagnostics.autoPaused,false);
+ assert(f.m.getView().pending);assert.equal(f.m.getView().chapters.length,0);
+});
+test('existing v0.1.0 metadata keeps off mode and revision after upgrade',async()=>{
+ const f=fixture();await f.m.onAction('settings',{mode:'off',keep:18});
+ const instance=makeAdapter(()=>f.c,{defer:fn=>fn()});
+ instance.changed();instance.completed();await new Promise(r=>setImmediate(r));
+ assert.equal(instance.getView().mode,'off');assert.equal(instance.getView().keep,18);
+ assert.equal(f.c.chatMetadata[KEY].rev,1);assert.equal(f.calls(),0);
 });

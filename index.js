@@ -11,7 +11,7 @@ function start(){
  on('CHAT_CHANGED',adapter.changed);
  for(const name of ['MESSAGE_EDITED','MESSAGE_DELETED','MESSAGE_SWIPED'])on(name,adapter.edited);
  on('GENERATION_ENDED',adapter.completed);
- on('GENERATION_STOPPED',adapter.completed);
+ on('GENERATION_STOPPED',adapter.stopped);
  adapter.changed();
 }
 const ctx=getCtx();
