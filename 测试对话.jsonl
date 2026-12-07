@@ -1,0 +1,27 @@
+{"user_name": "Neo Test", "character_name": "Seraphina", "create_date": "2026-12-07", "chat_metadata": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:00:00Z", "mes": "【旧卷原文标记 A01】林澈进入 A 王国。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:01:00Z", "mes": "如今林澈已满 17 岁，住在 A 王国。", "extra": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:02:00Z", "mes": "测试剧情楼层 3，林澈记录旅途。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:03:00Z", "mes": "测试剧情楼层 4，林澈记录旅途。", "extra": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:04:00Z", "mes": "测试剧情楼层 5，林澈记录旅途。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:05:00Z", "mes": "测试剧情楼层 6，林澈记录旅途。", "extra": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:06:00Z", "mes": "测试剧情楼层 7，林澈记录旅途。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:07:00Z", "mes": "测试剧情楼层 8，林澈记录旅途。", "extra": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:08:00Z", "mes": "测试剧情楼层 9，林澈记录旅途。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:09:00Z", "mes": "测试剧情楼层 10，林澈记录旅途。", "extra": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:10:00Z", "mes": "测试剧情楼层 11，林澈记录旅途。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:11:00Z", "mes": "测试剧情楼层 12，林澈记录旅途。", "extra": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:12:00Z", "mes": "测试剧情楼层 13，林澈记录旅途。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:13:00Z", "mes": "测试剧情楼层 14，林澈记录旅途。", "extra": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:14:00Z", "mes": "林澈离开 A 王国，抵达 B 王国。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:15:00Z", "mes": "测试剧情楼层 16，林澈记录旅途。", "extra": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:16:00Z", "mes": "测试剧情楼层 17，林澈记录旅途。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:17:00Z", "mes": "测试剧情楼层 18，林澈记录旅途。", "extra": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:18:00Z", "mes": "测试剧情楼层 19，林澈记录旅途。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:19:00Z", "mes": "测试剧情楼层 20，林澈记录旅途。", "extra": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:20:00Z", "mes": "测试剧情楼层 21，林澈记录旅途。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:21:00Z", "mes": "测试剧情楼层 22，林澈记录旅途。", "extra": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:22:00Z", "mes": "续写林澈在 B 王国的旅途。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:23:00Z", "mes": "续写林澈在 B 王国的旅途。", "extra": {}}
+{"name": "Neo Test", "is_user": true, "send_date": "2026-12-07T10:24:00Z", "mes": "续写林澈在 B 王国的旅途。", "extra": {}}
+{"name": "Seraphina", "is_user": false, "send_date": "2026-12-07T10:25:00Z", "mes": "续写林澈在 B 王国的旅途。", "extra": {}}
